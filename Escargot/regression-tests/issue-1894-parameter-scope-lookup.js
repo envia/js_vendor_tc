@@ -15,7 +15,8 @@
 
 // Code in the parameters of a function, closures and eval included, does not
 // see the variables of the function body. Here the body variables are kept on
-// the heap or in a record of names, and the parameters look them up by name.
+// the heap, in a register, or in a record of names, and the parameters look
+// them up by name.
 (function () {
     function equal(actual, expected, label) {
         if (actual !== expected) {
@@ -26,6 +27,28 @@
     var x = 1;
     // Names that a function below does not declare are looked up at run time.
     eval("1");
+
+    // The parameters read the same outer value wherever the body keeps x: on
+    // the heap when a closure captures it, or in a register, also when the
+    // function has no heap storage at all.
+    function readCaptured(a = x, b = typeof x, c = () => x) {
+        var x = 2;
+        var h = function () { return x; };
+        return [a, b, c(), x].join();
+    }
+    function readInRegister(a = x, b = typeof x, c = () => x) {
+        var x = 2;
+        var y = 3;
+        var h = function () { return y; };
+        return [a, b, c(), x].join();
+    }
+    function readWithoutHeap(a = x, b = typeof x) {
+        var x = 2;
+        return [a, b, x].join();
+    }
+    equal(readCaptured(), "1,number,1,2", "captured body variable");
+    equal(readInRegister(), "1,number,1,2", "body variable in a register");
+    equal(readWithoutHeap(), "1,number,2", "function without heap storage");
 
     // In the functions below the body captures x.
     function read(a = x, b = typeof x) {
@@ -117,6 +140,15 @@
         return [a, b(), h()].join();
     }
     equal(call(), "outer,outer,2", "calls");
+
+    var o = { eval: function () { return this === o; } };
+    with (o) {
+        var callInWith = function (a = eval()) {
+            var eval = 1;
+            return a;
+        };
+    }
+    equal(callInWith(), true, "call of a with object method named eval");
 
     // The same when the function, or a function in the parameters, uses eval or with.
     function readWithEval(a = x, b = () => x) {
